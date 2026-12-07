@@ -1,11 +1,36 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MobileShell } from "@/components/MobileShell";
 import { formatOrderDate, formatRupiah } from "@/lib/format";
+import { fetchOrderStatusesBatch } from "@/lib/order-service";
 import { useVisitorStore } from "@/store/useVisitorStore";
+import type { OrderStatus } from "@/types";
+
+function StatusBadge({ status }: { status?: OrderStatus }) {
+  const s = status || "pending";
+  if (s === "confirmed") {
+    return (
+      <span className="bg-[#edfcf5] text-[#059669] font-bold text-[10px] leading-[14px] px-[8px] py-[2px] rounded-full whitespace-nowrap">
+        Dikonfirmasi
+      </span>
+    );
+  }
+  if (s === "cancelled") {
+    return (
+      <span className="bg-[#fef2f2] text-[#dc2626] font-bold text-[10px] leading-[14px] px-[8px] py-[2px] rounded-full whitespace-nowrap">
+        Dibatalkan
+      </span>
+    );
+  }
+  return (
+    <span className="bg-[#fef3c7] text-[#b45309] font-bold text-[10px] leading-[14px] px-[8px] py-[2px] rounded-full whitespace-nowrap">
+      Menunggu Konfirmasi
+    </span>
+  );
+}
 
 export default function OrdersHistoryPage() {
   const router = useRouter();
@@ -13,10 +38,37 @@ export default function OrdersHistoryPage() {
   const hasHydrated = useVisitorStore((s) => s.hasHydrated);
   const removeOrderNote = useVisitorStore((s) => s.removeOrderNote);
   const clearOrders = useVisitorStore((s) => s.clearOrders);
+  const updateOrderStatus = useVisitorStore((s) => s.updateOrderStatus);
 
   const [deleteTarget, setDeleteTarget] = useState<
     { type: "single"; orderId: string } | { type: "all" } | null
   >(null);
+
+  const orderIdsKey = savedOrders.map((o) => o.orderId).join(",");
+
+  useEffect(() => {
+    if (!hasHydrated || !orderIdsKey) return;
+    let active = true;
+    const ids = orderIdsKey.split(",").filter(Boolean);
+
+    fetchOrderStatusesBatch(ids)
+      .then((map) => {
+        if (!active) return;
+        for (const [code, snap] of Object.entries(map)) {
+          updateOrderStatus(code, {
+            status: snap.status,
+            cancelReason: snap.cancel_reason,
+            confirmedAt: snap.confirmed_at,
+            cancelledAt: snap.cancelled_at,
+          });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [hasHydrated, orderIdsKey, updateOrderStatus]);
 
   const handleConfirmDelete = () => {
     if (!deleteTarget) return;
@@ -114,14 +166,17 @@ export default function OrdersHistoryPage() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-[8px] w-full">
-                      <Link
-                        href={`/orders/detail?id=${order.orderId}`}
-                        prefetch={false}
-                        className="font-bold text-[12px] leading-[16px] text-[#ec4899] hover:underline"
-                      >
-                        #{order.orderId}
-                      </Link>
-                      <div className="flex items-center gap-[8px]">
+                      <div className="flex items-center gap-[6px] flex-wrap min-w-0">
+                        <Link
+                          href={`/orders/detail?id=${order.orderId}`}
+                          prefetch={false}
+                          className="font-bold text-[12px] leading-[16px] text-[#ec4899] hover:underline"
+                        >
+                          #{order.orderId}
+                        </Link>
+                        <StatusBadge status={order.status} />
+                      </div>
+                      <div className="flex items-center gap-[6px] shrink-0">
                         <span className="font-medium text-[11px] leading-[15px] text-[#9ca3af]">
                           {formatOrderDate(order.createdAt)}
                         </span>
@@ -173,6 +228,12 @@ export default function OrdersHistoryPage() {
                         </p>
                       </div>
 
+                      {order.status === "cancelled" && order.cancelReason && (
+                        <p className="text-[11px] text-[#dc2626] bg-[#fef2f2] rounded-[10px] px-[10px] py-[6px] line-clamp-2">
+                          Alasan batal: {order.cancelReason}
+                        </p>
+                      )}
+
                       <div className="w-full border-t border-dashed border-[#e5e7eb]" />
 
                       <div className="flex items-center justify-between w-full">
@@ -181,7 +242,7 @@ export default function OrdersHistoryPage() {
                         </span>
                         <div className="flex items-center gap-[4px]">
                           <span className="font-semibold text-[12px] leading-[16px] text-[#ec4899]">
-                            Lihat Struk
+                            Lihat Status &amp; Struk
                           </span>
                           <img
                             src="/assets/icons/chevron-right.svg"

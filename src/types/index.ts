@@ -53,6 +53,8 @@ export interface BuyerInfo {
   notes: string;
 }
 
+export type OrderStatus = "pending" | "confirmed" | "cancelled";
+
 export interface OrderNote {
   orderId: string;
   createdAt: string;
@@ -60,6 +62,37 @@ export interface OrderNote {
   items: CartItem[];
   totalAmount: number;
   totalQty: number;
+  status?: OrderStatus;
+  cancelReason?: string | null;
+  confirmedAt?: string | null;
+  cancelledAt?: string | null;
+}
+
+export interface OrderStatusSnapshot {
+  order_code: string;
+  status: OrderStatus;
+  cancel_reason: string | null;
+  confirmed_at: string | null;
+  cancelled_at: string | null;
+  updated_at?: string;
+}
+
+export interface AdminOrder {
+  id: string;
+  order_code: string;
+  buyer_name: string;
+  buyer_phone: string;
+  buyer_address: string;
+  buyer_notes: string;
+  items: CartItem[];
+  total_qty: number;
+  total_amount: number;
+  status: OrderStatus;
+  cancel_reason: string | null;
+  confirmed_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at?: string;
 }
 
 export interface StoreSettings {

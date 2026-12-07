@@ -207,7 +207,7 @@ export function ProductForm({ mode, initialProduct }: ProductFormProps) {
           removedOriginalImages
         );
       }
-      router.push("/admin");
+      router.push("/admin/products");
       router.refresh();
     } catch (err) {
       setErrorMsg(
@@ -224,8 +224,8 @@ export function ProductForm({ mode, initialProduct }: ProductFormProps) {
       <header className="sticky top-0 z-20 bg-white border-b border-[#e5e7eb] flex items-center gap-[12px] px-[16px] pt-[14px] pb-[12px]">
         <button
           type="button"
-          onClick={() => router.push("/admin")}
-          aria-label="Kembali ke dashboard"
+          onClick={() => router.push("/admin/products")}
+          aria-label="Kembali ke katalog admin"
           className="w-[38px] h-[38px] rounded-full bg-[#f6f6f6] hover:bg-[#eeeeee] flex items-center justify-center cursor-pointer transition-colors"
         >
           <ArrowLeft className="w-[18px] h-[18px] text-[#1f2937]" />

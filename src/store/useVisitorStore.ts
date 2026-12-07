@@ -2,7 +2,13 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { BuyerInfo, CartItem, OrderNote, Product } from "@/types";
+import type {
+  BuyerInfo,
+  CartItem,
+  OrderNote,
+  OrderStatus,
+  Product,
+} from "@/types";
 
 interface VisitorState {
   cart: CartItem[];
@@ -15,6 +21,15 @@ interface VisitorState {
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
   saveOrderNote: (order: OrderNote) => void;
+  updateOrderStatus: (
+    orderId: string,
+    patch: {
+      status: OrderStatus;
+      cancelReason?: string | null;
+      confirmedAt?: string | null;
+      cancelledAt?: string | null;
+    }
+  ) => void;
   removeOrderNote: (orderId: string) => void;
   clearOrders: () => void;
   setBuyerProfile: (profile: BuyerInfo) => void;
@@ -74,6 +89,29 @@ export const useVisitorStore = create<VisitorState>()(
       saveOrderNote: (order) =>
         set((state) => ({
           savedOrders: [order, ...state.savedOrders],
+        })),
+      updateOrderStatus: (orderId, patch) =>
+        set((state) => ({
+          savedOrders: state.savedOrders.map((o) =>
+            o.orderId === orderId
+              ? {
+                  ...o,
+                  status: patch.status,
+                  cancelReason:
+                    patch.cancelReason !== undefined
+                      ? patch.cancelReason
+                      : o.cancelReason,
+                  confirmedAt:
+                    patch.confirmedAt !== undefined
+                      ? patch.confirmedAt
+                      : o.confirmedAt,
+                  cancelledAt:
+                    patch.cancelledAt !== undefined
+                      ? patch.cancelledAt
+                      : o.cancelledAt,
+                }
+              : o
+          ),
         })),
       removeOrderNote: (orderId) =>
         set((state) => ({

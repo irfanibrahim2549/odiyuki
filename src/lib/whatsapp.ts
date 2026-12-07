@@ -25,7 +25,6 @@ export function normalizeWhatsAppInput(rawInput: string): StoreSettings {
     waPhone = `62${waPhone}`;
   }
 
-  // Format display lokal agar mudah dibaca (contoh: 0812-9876-5432)
   const localDigits = waPhone.startsWith("62")
     ? `0${waPhone.slice(2)}`
     : waPhone;
@@ -40,13 +39,33 @@ export function normalizeWhatsAppInput(rawInput: string): StoreSettings {
   };
 }
 
+export function normalizePhoneForWhatsAppLink(rawPhone: string): string {
+  const digitsOnly = rawPhone.replace(/[^0-9]/g, "");
+  if (!digitsOnly) return "";
+  if (digitsOnly.startsWith("0")) return `62${digitsOnly.slice(1)}`;
+  if (!digitsOnly.startsWith("62") && digitsOnly.startsWith("8")) {
+    return `62${digitsOnly}`;
+  }
+  return digitsOnly;
+}
+
 export function buildOrderSummaryText(order: OrderNote): string {
   const addressText = order.buyerInfo.address?.trim() || "-";
   const notesText = order.buyerInfo.notes?.trim() || "-";
 
+  const itemLines = order.items.map(
+    (item) =>
+      `• *${item.name}* (${item.sku}) — ${item.qty}x (${formatRupiah(
+        item.price * item.qty
+      )})`
+  );
+
   return [
-    "Halo Kak, saya mau order aksesoris berikut (detail item ada di gambar Order Notes):",
+    "Halo Kak, saya mau konfirmasi pesanan berikut (gambar Order Notes terlampir):",
     `No. Order: #${order.orderId}`,
+    "",
+    "Detail Pesanan:",
+    ...itemLines,
     "",
     `Total Item: ${order.totalQty} pcs`,
     `Total Pembayaran: ${formatRupiah(order.totalAmount)}`,
@@ -65,6 +84,16 @@ export function buildWhatsAppUrl(
 ): string {
   const target = (ownerPhone || OWNER_WA_PHONE).replace(/[^0-9]/g, "");
   return `https://wa.me/${target}?text=${encodeURIComponent(summaryText)}`;
+}
+
+export function buildBuyerWhatsAppUrl(
+  buyerPhone: string,
+  message?: string
+): string {
+  const target = normalizePhoneForWhatsAppLink(buyerPhone);
+  if (!target) return "#";
+  if (!message) return `https://wa.me/${target}`;
+  return `https://wa.me/${target}?text=${encodeURIComponent(message)}`;
 }
 
 export function triggerDownloadBlob(blob: Blob, filename: string): void {

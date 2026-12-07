@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MobileShell } from "./MobileShell";
 import { BrandLogo } from "./BrandLogo";
 import {
@@ -21,74 +20,136 @@ export function CatalogClient() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalCount, setTotalCount] = useState<number>(0);
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const requestSeqRef = useRef<number>(0);
 
   const cart = useVisitorStore((s) => s.cart);
   const savedOrders = useVisitorStore((s) => s.savedOrders);
   const hasHydrated = useVisitorStore((s) => s.hasHydrated);
 
-  // Ambil kategori sekali langsung dari browser ke Supabase
   useEffect(() => {
     let active = true;
     fetchCategories()
       .then((cats) => {
         if (active) setCategories(cats);
       })
-      .catch(() => {
-        // Error ditangani pada fetch katalog
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
-  // Ambil produk per halaman (12 produk) langsung dari browser ke Supabase
-  useEffect(() => {
-    let active = true;
-    async function loadPage() {
+  const loadProductsBatch = useCallback(
+    async (categoryId: string, pageToLoad: number, append: boolean) => {
+      const seq = ++requestSeqRef.current;
+      if (append) {
+        setIsLoadingMore(true);
+      } else {
+        setIsInitialLoading(true);
+      }
+
       try {
-        setIsLoading(true);
         const result = await fetchCatalogProductsPage({
-          categoryId: selectedCategoryId,
-          page: currentPage,
+          categoryId,
+          page: pageToLoad,
           pageSize: CATALOG_PAGE_SIZE,
         });
-        if (!active) return;
-        setProducts(result.items);
+
+        if (seq !== requestSeqRef.current) return;
+
+        setProducts((prev) => {
+          if (!append) return result.items;
+          const existingIds = new Set(prev.map((p) => p.id));
+          const uniqueNext = result.items.filter((p) => !existingIds.has(p.id));
+          return [...prev, ...uniqueNext];
+        });
+        setCurrentPage(pageToLoad);
         setTotalCount(result.totalCount);
-        setTotalPages(result.totalPages);
+        setHasMore(pageToLoad < result.totalPages);
         setErrorMsg(null);
       } catch (err) {
-        if (!active) return;
+        if (seq !== requestSeqRef.current) return;
         setErrorMsg(
           err instanceof Error ? err.message : "Gagal memuat katalog produk."
         );
       } finally {
-        if (active) setIsLoading(false);
+        if (seq === requestSeqRef.current) {
+          setIsInitialLoading(false);
+          setIsLoadingMore(false);
+        }
       }
-    }
-    loadPage();
-    return () => {
-      active = false;
-    };
-  }, [selectedCategoryId, currentPage]);
+    },
+    []
+  );
+
+  // Muat batch pertama saat kategori berubah
+  useEffect(() => {
+    const seq = ++requestSeqRef.current;
+
+    fetchCatalogProductsPage({
+      categoryId: selectedCategoryId,
+      page: 1,
+      pageSize: CATALOG_PAGE_SIZE,
+    })
+      .then((result) => {
+        if (seq !== requestSeqRef.current) return;
+        setProducts(result.items);
+        setCurrentPage(1);
+        setTotalCount(result.totalCount);
+        setHasMore(1 < result.totalPages);
+        setErrorMsg(null);
+      })
+      .catch((err) => {
+        if (seq !== requestSeqRef.current) return;
+        setErrorMsg(
+          err instanceof Error ? err.message : "Gagal memuat katalog produk."
+        );
+      })
+      .finally(() => {
+        if (seq === requestSeqRef.current) {
+          setIsInitialLoading(false);
+          setIsLoadingMore(false);
+        }
+      });
+  }, [selectedCategoryId]);
+
+  // Infinite scroll trigger saat mendekati bawah grid
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || !hasMore || isInitialLoading || isLoadingMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadProductsBatch(selectedCategoryId, currentPage + 1, true);
+        }
+      },
+      { rootMargin: "240px 0px" }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [
+    hasMore,
+    isInitialLoading,
+    isLoadingMore,
+    selectedCategoryId,
+    currentPage,
+    loadProductsBatch,
+  ]);
 
   const handleSelectCategory = (categoryId: string) => {
     if (categoryId === selectedCategoryId) return;
+    setIsInitialLoading(true);
     setSelectedCategoryId(categoryId);
+    setProducts([]);
     setCurrentPage(1);
-  };
-
-  const handlePageChange = (nextPage: number) => {
-    if (nextPage < 1 || nextPage > totalPages || nextPage === currentPage) {
-      return;
-    }
-    setCurrentPage(nextPage);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    setHasMore(false);
   };
 
   const cartQtyMap = useMemo(() => {
@@ -200,7 +261,7 @@ export function CatalogClient() {
 
       {/* Product Grid Body */}
       <main className="flex-1 px-[16px] pt-[6px] pb-[16px] flex flex-col gap-[14px]">
-        {selectedCategory && !isLoading && (
+        {selectedCategory && !isInitialLoading && (
           <p className="font-medium text-[11px] leading-[15px] text-[#9ca3af]">
             Menampilkan {totalCount} produk di kategori {selectedCategory.name}
           </p>
@@ -212,7 +273,7 @@ export function CatalogClient() {
           </div>
         )}
 
-        {isLoading ? (
+        {isInitialLoading ? (
           <div className="grid grid-cols-2 gap-[12px]">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div key={idx} className="flex flex-col gap-[8px] animate-pulse">
@@ -323,38 +384,20 @@ export function CatalogClient() {
               })}
             </div>
 
-            {/* Pagination Controls */}
-            {totalPages > 1 && (
-              <nav
-                aria-label="Navigasi halaman katalog"
-                className="mt-[20px] flex items-center justify-between gap-[10px] pt-[12px] border-t border-[#f3f4f6]"
-              >
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  className="h-[38px] px-[12px] rounded-full bg-[#f3f4f6] hover:bg-[#e5e7eb] disabled:opacity-45 text-[#1f2937] font-semibold text-[12px] flex items-center gap-[4px] cursor-pointer disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronLeft className="w-[15px] h-[15px]" />
-                  <span>Sebelumnya</span>
-                </button>
-
-                <span className="text-[12px] font-semibold text-[#9ca3af]">
-                  Hal. <strong className="text-[#1f2937]">{currentPage}</strong>{" "}
-                  / {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  className="h-[38px] px-[12px] rounded-full bg-[#fce7f3] hover:bg-[#fbcfe8] disabled:bg-[#f3f4f6] disabled:opacity-45 text-[#ec4899] disabled:text-[#9ca3af] font-semibold text-[12px] flex items-center gap-[4px] cursor-pointer disabled:cursor-not-allowed transition-colors"
-                >
-                  <span>Berikutnya</span>
-                  <ChevronRight className="w-[15px] h-[15px]" />
-                </button>
-              </nav>
-            )}
+            {/* Infinite Scroll Sentinel & Status */}
+            <div ref={loadMoreRef} className="pt-[8px] pb-[4px] flex flex-col items-center">
+              {isLoadingMore && (
+                <div className="flex items-center gap-[8px] py-[8px] text-[12px] font-medium text-[#9ca3af]">
+                  <span className="w-[15px] h-[15px] border-2 border-[#ec4899] border-t-transparent rounded-full animate-spin" />
+                  <span>Memuat produk lainnya...</span>
+                </div>
+              )}
+              {!hasMore && totalCount > CATALOG_PAGE_SIZE && (
+                <p className="text-[11px] font-medium text-[#9ca3af] py-[6px]">
+                  Semua {totalCount} produk telah ditampilkan
+                </p>
+              )}
+            </div>
           </>
         )}
       </main>

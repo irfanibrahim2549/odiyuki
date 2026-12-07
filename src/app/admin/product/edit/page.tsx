@@ -58,10 +58,10 @@ function EditProductContent() {
           Produk tidak ditemukan
         </p>
         <Link
-          href="/admin"
+          href="/admin/products"
           className="bg-[#ec4899] text-white font-bold text-[14px] px-[20px] py-[12px] rounded-[16px]"
         >
-          Kembali ke Dashboard
+          Kembali ke Kelola Katalog
         </Link>
       </MobileShell>
     );

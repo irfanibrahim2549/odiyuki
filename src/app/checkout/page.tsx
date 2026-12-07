@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MobileShell } from "@/components/MobileShell";
 import { HiddenReceiptTemplate } from "@/components/HiddenReceiptTemplate";
-import { ShareFallbackModal } from "@/components/ShareFallbackModal";
 import { fetchStoreSettings } from "@/lib/catalog-service";
 import { formatRupiah, generateOrderId } from "@/lib/format";
-import { shareOrDownloadOrderNote } from "@/lib/receipt-export";
+import { submitOrderToBackend } from "@/lib/order-service";
+import { downloadOrderReceiptAuto } from "@/lib/receipt-export";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/whatsapp";
 import { useVisitorStore } from "@/store/useVisitorStore";
 import type { OrderNote, StoreSettings } from "@/types";
@@ -41,6 +41,7 @@ export default function CheckoutPage() {
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(
     DEFAULT_STORE_SETTINGS
   );
+  const [pendingOrder, setPendingOrder] = useState<OrderNote | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -53,13 +54,6 @@ export default function CheckoutPage() {
       active = false;
     };
   }, []);
-
-  const [pendingOrder, setPendingOrder] = useState<OrderNote | null>(null);
-  const [fallbackModalData, setFallbackModalData] = useState<{
-    orderId: string;
-    summaryText: string;
-    copiedImage: boolean;
-  } | null>(null);
 
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
@@ -128,48 +122,48 @@ export default function CheckoutPage() {
       items: [...cart],
       totalAmount,
       totalQty,
+      status: "pending",
+      cancelReason: null,
+      confirmedAt: null,
+      cancelledAt: null,
     };
 
     setPendingOrder(order);
 
     try {
-      // Tunggu 1 frame agar HiddenReceiptTemplate selesai ter-render ke DOM
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
-      if (!receiptRef.current) {
-        throw new Error("Template struk belum siap.");
-      }
+      // Simpan pesanan ke Supabase (untuk dashboard & daftar pesanan Admin) dan tunggu template struk render
+      await Promise.all([
+        submitOrderToBackend(order),
+        new Promise((resolve) => setTimeout(resolve, 120)),
+      ]);
 
       saveOrderNote(order);
-      const result = await shareOrDownloadOrderNote(
-        order,
-        receiptRef.current,
-        storeSettings.owner_wa_phone
-      );
-      clearCart();
 
-      if (result.mode === "native-share") {
-        router.push(`/orders/detail?id=${order.orderId}`);
-      } else {
-        setFallbackModalData({
-          orderId: order.orderId,
-          summaryText: result.summaryText,
-          copiedImage: result.copiedImage,
-        });
+      let copiedFlag = "0";
+      if (receiptRef.current) {
+        try {
+          const { copiedImage } = await downloadOrderReceiptAuto(
+            order,
+            receiptRef.current
+          );
+          if (copiedImage) copiedFlag = "1";
+        } catch {
+          // Tetap lanjutkan ke halaman preview agar pembeli bisa download manual
+        }
       }
+
+      clearCart();
+      router.push(
+        `/orders/detail?id=${encodeURIComponent(
+          order.orderId
+        )}&justCreated=1&copied=${copiedFlag}`
+      );
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        // User menutup share sheet di mobile; pesanan sudah tersimpan di Riwayat
-        clearCart();
-        router.push(`/orders/detail?id=${order.orderId}`);
-        return;
-      }
       setSubmitError(
         err instanceof Error
           ? err.message
-          : "Terjadi kesalahan saat membuat struk pesanan."
+          : "Terjadi kesalahan saat membuat pesanan."
       );
-    } finally {
       setIsGenerating(false);
     }
   };
@@ -204,7 +198,7 @@ export default function CheckoutPage() {
             <div className="h-[72px] bg-[#f3f4f6] rounded-[16px]" />
             <div className="h-[72px] bg-[#f3f4f6] rounded-[16px]" />
           </div>
-        ) : cart.length === 0 && !fallbackModalData ? (
+        ) : cart.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center py-[64px] gap-[10px]">
             <div className="w-[56px] h-[56px] rounded-full bg-[#fce7f3] flex items-center justify-center">
               <img
@@ -330,7 +324,8 @@ export default function CheckoutPage() {
                   value={name}
                   onChange={(e) => {
                     setDraftName(e.target.value);
-                    if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+                    if (errors.name)
+                      setErrors((prev) => ({ ...prev, name: undefined }));
                   }}
                   placeholder="Contoh: Budi Santoso"
                   className={`bg-[#f9fafb] border ${
@@ -475,7 +470,7 @@ export default function CheckoutPage() {
             {isGenerating ? (
               <>
                 <span className="w-[16px] h-[16px] border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>Membuat Order Notes...</span>
+                <span>Menyiapkan Order Notes...</span>
               </>
             ) : (
               "Buat Pesanan"
@@ -484,26 +479,8 @@ export default function CheckoutPage() {
         </footer>
       )}
 
-      {/* Off-screen Receipt Template untuk html-to-image */}
+      {/* Off-screen Receipt Template untuk auto-download PNG */}
       <HiddenReceiptTemplate order={pendingOrder} receiptRef={receiptRef} />
-
-      {/* Fallback Modal Desktop */}
-      <ShareFallbackModal
-        isOpen={Boolean(fallbackModalData)}
-        orderId={fallbackModalData?.orderId || ""}
-        summaryText={fallbackModalData?.summaryText || ""}
-        ownerPhone={storeSettings.owner_wa_phone}
-        copiedImage={fallbackModalData?.copiedImage}
-        onClose={() => {
-          const id = fallbackModalData?.orderId;
-          setFallbackModalData(null);
-          if (id) router.push(`/orders/detail?id=${id}`);
-          else router.push("/orders");
-        }}
-        onGoToOrders={() => {
-          setFallbackModalData(null);
-        }}
-      />
     </MobileShell>
   );
 }

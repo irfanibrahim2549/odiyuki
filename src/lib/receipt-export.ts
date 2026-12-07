@@ -53,7 +53,7 @@ export interface ShareOrderResult {
   copiedImage: boolean;
 }
 
-async function copyImageBlobToClipboard(blob: Blob): Promise<boolean> {
+export async function copyImageBlobToClipboard(blob: Blob): Promise<boolean> {
   if (
     typeof navigator === "undefined" ||
     !navigator.clipboard?.write ||
@@ -74,6 +74,42 @@ async function copyImageBlobToClipboard(blob: Blob): Promise<boolean> {
   }
 }
 
+export async function downloadOrderReceiptAuto(
+  order: OrderNote,
+  receiptElement: HTMLElement
+): Promise<{ copiedImage: boolean }> {
+  const blob = await generateReceiptPngBlob(receiptElement);
+  const filename = `Order-Notes-${order.orderId}.png`;
+  const copiedImage = await copyImageBlobToClipboard(blob);
+  triggerDownloadBlob(blob, filename);
+  return { copiedImage };
+}
+
+export async function openWhatsAppOrderConfirmation(
+  order: OrderNote,
+  ownerPhone?: string,
+  receiptElement?: HTMLElement | null
+): Promise<{ summaryText: string; copiedImage: boolean; waUrl: string }> {
+  const summaryText = buildOrderSummaryText(order);
+  const waUrl = buildWhatsAppUrl(summaryText, ownerPhone);
+  let copiedImage = false;
+
+  if (receiptElement) {
+    try {
+      const blob = await generateReceiptPngBlob(receiptElement);
+      copiedImage = await copyImageBlobToClipboard(blob);
+    } catch {
+      copiedImage = false;
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  }
+
+  return { summaryText, copiedImage, waUrl };
+}
+
 export async function shareOrDownloadOrderNote(
   order: OrderNote,
   receiptElement: HTMLElement,
@@ -84,7 +120,6 @@ export async function shareOrDownloadOrderNote(
   const file = new File([blob], filename, { type: "image/png" });
   const summaryText = buildOrderSummaryText(order);
 
-  // Mode 1: Mobile / Supported Browser Web Share API dengan File
   const canNativeShare =
     typeof navigator !== "undefined" &&
     typeof navigator.canShare === "function" &&
@@ -106,8 +141,6 @@ export async function shareOrDownloadOrderNote(
     }
   }
 
-  // Mode 2: Desktop / Unsupported Browser Fallback
-  // Salin GAMBAR PNG ke clipboard selagi tab masih fokus agar user tinggal Ctrl+V di WhatsApp!
   const copiedImage = await copyImageBlobToClipboard(blob);
   triggerDownloadBlob(blob, filename);
 
