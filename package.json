@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "preview:cf": "npx wrangler dev",
+    "deploy:staging": "npm run build && npx wrangler versions upload --preview-alias staging",
+    "deploy:live": "npm run build && npx wrangler deploy"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

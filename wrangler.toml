@@ -1,0 +1,14 @@
+# Cloudflare Workers Static Assets configuration for Odiyuki Craft
+# Live (Production): https://odiyuki.irfanibrahim2549.workers.dev
+# Staging (Preview Alias): https://staging-odiyuki.irfanibrahim2549.workers.dev
+
+name = "odiyuki"
+compatibility_date = "2025-01-01"
+
+workers_dev = true
+preview_urls = true
+
+[assets]
+directory = "./out"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"

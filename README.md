@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Odiyuki Craft — Katalog Aksesoris & Order Notes Generator
 
-## Getting Started
+Web katalog aksesoris *mobile-first* (`max-w-[480px]`) berbasis **Next.js (Static Export)**, **Supabase**, dan **Cloudflare Workers Static Assets** dengan fitur pembuatan gambar struk **Order Notes (PNG)** langsung ke WhatsApp Owner.
 
-First, run the development server:
+## Environment URLs
 
+| Environment | Branch | URL |
+| :--- | :--- | :--- |
+| **Live (Production)** | `main` | https://odiyuki.irfanibrahim2549.workers.dev |
+| **Staging (Preview Alias)** | `staging` | https://staging-odiyuki.irfanibrahim2549.workers.dev |
+
+> Staging dan Live berjalan pada 1 Worker Cloudflare (`odiyuki`) menggunakan fitur **Preview Alias** (`wrangler.toml`: `preview_urls = true`) dan berbagi 1 project Supabase, sehingga tidak memerlukan setup Worker atau database tambahan.
+
+---
+
+## Menjalankan Secara Lokal
+
+1. Salin template environment jika belum ada `.env.local`:
+   ```bash
+   cp .env.local.example .env.local
+   ```
+   Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` (jika dikosongkan, aplikasi otomatis berjalan dalam **Mode Demo Lokal** menggunakan `localStorage`).
+2. Install dependensi dan jalankan dev server:
+   ```bash
+   npm install
+   npm run dev
+   ```
+3. Buka `http://localhost:3000` (katalog pengunjung) atau `http://localhost:3000/admin` (dashboard admin).
+
+---
+
+## Alur Rilisan Staging & Live
+
+Konfigurasi deployment Cloudflare dikelola melalui [`wrangler.toml`](./wrangler.toml).
+
+### 1. Via Git Push (Cloudflare Workers Builds — Otomatis)
+- **Push ke branch `staging`** → Cloudflare Workers Builds otomatis mem-build `out/` dan mengunggah versi preview ke URL staging (`https://staging-odiyuki.irfanibrahim2549.workers.dev` apabila non-production branch build aktif di Cloudflare Dashboard).
+- **Merge `staging` ke `main` & push** → Cloudflare Workers Builds otomatis men-deploy ke Live (`https://odiyuki.irfanibrahim2549.workers.dev`).
+
+> **Catatan Cloudflare Dashboard (opsional):** Command deploy yang lama (`npx wrangler deploy --assets=out --name=odiyuki --compatibility-date=2025-01-01`) tetap kompatibel dengan `wrangler.toml`, jadi tidak wajib diubah. Jika ingin lebih ringkas di dashboard:
+> - **Deploy command (Production / `main`):** `npx wrangler deploy`
+> - **Non-production branch deploy command (`staging`):** `npx wrangler versions upload --preview-alias staging`
+
+### 2. Via CLI Lokal (Opsional)
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# Deploy ke Staging (Preview Alias: staging-odiyuki.*.workers.dev)
+npm run deploy:staging
+
+# Deploy ke Live (Production: odiyuki.*.workers.dev)
+npm run deploy:live
+
+# Preview hasil static export (out/) secara lokal dengan Wrangler
+npm run build
+npm run preview:cf
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Database Schema (Supabase)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Skema tabel (`categories`, `products`, `store_settings`), trigger auto-SKU (`trg_auto_sku`), RLS policy, dan storage bucket `product-images` tersedia di [`supabase/schema.sql`](./supabase/schema.sql).
